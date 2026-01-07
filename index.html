@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Flood-Watch Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      background: #f2f6ff;
+      color: #333;
+    }
+    header {
+      background: #0288d1;
+      color: #fff;
+      padding: 15px;
+      text-align: center;
+      font-size: 1.4em;
+    }
+    .card {
+      background: #fff;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,.1);
+      margin: 15px;
+      padding: 15px;
+    }
+    .indicator {
+      display: inline-block;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      margin-right: 8px;
+    }
+    .safe { background: #4caf50; }
+    .warn { background: #ff9800; }
+    .danger { background: #f44336; }
+    #lastUpdate {
+      font-size: .85em;
+      color: #666;
+    }
+  </style>
+</head>
+
+<body>
+<header>Flood-Watch Early Warning</header>
+
+<div class="card">
+  <h3>Status Terkini</h3>
+  <p>
+    <span id="alertDot" class="indicator"></span>
+    <b id="statusText">Memuat...</b>
+  </p>
+  <p>
+    Tinggi Air: <b id="water">-</b> cm<br>
+    Intensitas Hujan: <b id="rain">-</b> %
+  </p>
+  <p id="lastUpdate">-</p>
+</div>
+
+<div class="card">
+  <canvas id="chart" height="90"></canvas>
+</div>
+
+<script>
+const firebaseURL =
+  'https://banjir-d24dc-default-rtdb.asia-southeast1.firebasedatabase.app/flood.json';
+
+const ctx = document.getElementById('chart').getContext('2d');
+const chart = new Chart(ctx, {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [
+      {
+        label: 'Tinggi Air (cm)',
+        data: [],
+        borderColor: '#0288d1',
+        tension: 0.25
+      },
+      {
+        label: 'Hujan (%)',
+        data: [],
+        borderColor: '#ff9800',
+        tension: 0.25
+      }
+    ]
+  },
+  options: {
+    responsive: true,
+    animation: false,
+    scales: { y: { beginAtZero: true } }
+  }
+});
+
+async function fetchData() {
+  try {
+    const res = await fetch(firebaseURL);
+    const d = await res.json();
+    if (!d) return;
+
+    // === STATUS ===
+    let statusText = '✅ AMAN';
+    let statusClass = 'safe';
+
+    if (d.alert) {
+      statusText = '🚨 BANJIR';
+      statusClass = 'danger';
+    } else if (d.flood || d.rainHeavy) {
+      statusText = '⚠️ SIAGA';
+      statusClass = 'warn';
+    }
+
+    document.getElementById('statusText').textContent = statusText;
+    document.getElementById('alertDot').className = 'indicator ' + statusClass;
+
+    document.getElementById('water').textContent = d.water_cm.toFixed(1);
+    document.getElementById('rain').textContent = d.rain_pct;
+
+    document.getElementById('lastUpdate').textContent =
+      'Update: ' + new Date(d.timestamp).toLocaleTimeString('id-ID');
+
+    // === CHART ===
+    const label = new Date().toLocaleTimeString('id-ID');
+    chart.data.labels.push(label);
+    chart.data.datasets[0].data.push(d.water_cm);
+    chart.data.datasets[1].data.push(d.rain_pct);
+
+    if (chart.data.labels.length > 20) {
+      chart.data.labels.shift();
+      chart.data.datasets.forEach(ds => ds.data.shift());
+    }
+
+    chart.update();
+
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+fetchData();
+setInterval(fetchData, 3000);
+</script>
+</body>
+</html>
